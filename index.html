@@ -1,0 +1,722 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TeamProv Virtual Experience</title>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap');
+
+body { 
+  font-family: 'Poppins', sans-serif; 
+  text-align: center; 
+  padding: 20px; 
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  min-height: 100vh;
+  margin: 0;
+}
+
+.container {
+  max-width: 800px;
+  margin: 0 auto;
+  background: white;
+  padding: 30px;
+  border-radius: 20px;
+  box-shadow: 0 10px 40px rgba(0,0,0,0.2);
+}
+
+.hidden { display: none; }
+
+button { 
+  padding: 12px 24px; 
+  margin: 10px; 
+  cursor: pointer;
+  border: none;
+  border-radius: 10px;
+  font-weight: 600;
+  font-size: 16px;
+  transition: all 0.3s ease;
+}
+
+button:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.btn-primary {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: white;
+}
+
+.btn-success {
+  background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%);
+  color: white;
+}
+
+input, select, textarea {
+  padding: 12px;
+  margin: 10px;
+  border: 2px solid #ddd;
+  border-radius: 10px;
+  font-size: 16px;
+  width: 80%;
+  max-width: 400px;
+}
+
+input:focus, select:focus, textarea:focus {
+  outline: none;
+  border-color: #667eea;
+}
+
+.avatar { 
+  font-size: 40px;
+  display: inline-block; 
+  margin: 10px;
+  padding: 10px;
+  background: #f0f0f0;
+  border-radius: 50%;
+  width: 60px;
+  height: 60px;
+  line-height: 60px;
+}
+
+.player-card {
+  display: inline-block;
+  margin: 10px;
+  padding: 15px;
+  background: linear-gradient(135deg, #f0f0f0, #e0e0e0);
+  border-radius: 15px;
+  min-width: 150px;
+}
+
+.player-list { margin: 20px 0; }
+
+textarea { 
+  width: 80%; 
+  height: 100px;
+  resize: vertical;
+}
+
+.story-entry {
+  background: #f9f9f9;
+  padding: 15px;
+  margin: 10px 0;
+  border-left: 4px solid #667eea;
+  border-radius: 8px;
+  text-align: left;
+}
+
+.story-entry .player-name {
+  font-weight: bold;
+  color: #667eea;
+}
+
+#qrcode {
+  margin: 20px auto;
+  padding: 20px;
+  background: white;
+  display: inline-block;
+  border-radius: 15px;
+  box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+}
+
+.error {
+  background: #ffebee;
+  color: #c62828;
+  padding: 10px;
+  border-radius: 8px;
+  margin: 10px 0;
+}
+
+.success {
+  background: #e8f5e9;
+  color: #2e7d32;
+  padding: 10px;
+  border-radius: 8px;
+  margin: 10px 0;
+}
+
+.round-info {
+  background: linear-gradient(135deg, #ffecd2 0%, #fcb69f 100%);
+  padding: 20px;
+  border-radius: 15px;
+  margin: 20px 0;
+}
+
+h1, h2 {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+</style>
+</head>
+<body>
+
+<!-- Landing Screen -->
+<div id="landing" class="container">
+  <h1>🎭 TeamProv Virtual Experience</h1>
+  <p>Collaboratively build a ridiculous story with your team!</p>
+  <div id="landingError"></div>
+  <input type="text" id="playerName" placeholder="Enter your name" maxlength="20">
+  <br>
+  <button class="btn-primary" onclick="createRoom()">🚀 Create Room</button>
+  <button class="btn-success" onclick="showJoinPrompt()">🎪 Join Room</button>
+</div>
+
+<!-- Lobby -->
+<div id="lobby" class="container hidden">
+  <h2>🎮 Game Lobby</h2>
+  <p>Room Code: <strong id="roomCodeDisplay" style="font-size: 24px; color: #667eea;"></strong></p>
+  <div id="qrcode"></div>
+  <p style="color: #666; font-size: 14px;">Share this QR code or link: <br>
+  <input type="text" id="joinLink" readonly style="font-size: 12px; cursor: pointer;" onclick="copyLink()">
+  </p>
+  <div id="lobbyError"></div>
+  <h3>Players (<span id="playerCount">0</span>/8)</h3>
+  <div id="playersContainer" class="player-list"></div>
+  <button id="startGameBtn" class="btn-primary" onclick="startGame()" disabled>Start Game (Need 5+ Players)</button>
+</div>
+
+<!-- Rules & Character/Word Selection -->
+<div id="rulesScreen" class="container hidden">
+  <h2>📖 Game Rules</h2>
+  <div style="text-align: left; max-width: 600px; margin: 20px auto; background: #f9f9f9; padding: 20px; border-radius: 10px;">
+    <p><strong>🎯 Objective:</strong> Create a collaborative story by taking turns adding sentences.</p>
+    <p><strong>✍️ Your Role:</strong> Each player gets a unique character and word to incorporate into the story.</p>
+    <p><strong>🎲 Rounds:</strong></p>
+    <ul style="text-align: left;">
+      <li><strong>Round 1:</strong> Build the story (2 sentences per turn)</li>
+      <li><strong>Round 2:</strong> Add a twist (1 sentence per turn)</li>
+      <li><strong>Round 3:</strong> Grand finale with constraint (1 sentence per turn)</li>
+    </ul>
+  </div>
+  <div id="rulesError"></div>
+  <h3>Pick Your Character & Word</h3>
+  <select id="characterSelect">
+    <option value="">-- Select Character --</option>
+  </select>
+  <br>
+  <select id="wordSelect">
+    <option value="">-- Select Word --</option>
+  </select>
+  <br>
+  <button class="btn-success" onclick="readyPlayer()">✓ I'm Ready!</button>
+  <div id="readyStatus" style="margin-top: 20px;"></div>
+</div>
+
+<!-- Story Round -->
+<div id="storyScreen" class="container hidden">
+  <h2>📝 Round <span id="roundNumber"></span></h2>
+  <div class="round-info">
+    <p id="scenarioDisplay" style="font-size: 18px; font-weight: 600;"></p>
+  </div>
+  <div id="storyError"></div>
+  <div id="turnIndicator" style="margin: 20px 0; padding: 15px; background: #e3f2fd; border-radius: 10px;"></div>
+  <div id="storyContainer" style="max-height: 400px; overflow-y: auto;"></div>
+  <div id="inputArea" class="hidden">
+    <textarea id="playerSentence" placeholder="Write your sentence(s) here..."></textarea><br>
+    <button class="btn-success" onclick="submitSentence()">Submit My Contribution</button>
+  </div>
+</div>
+
+<!-- Reflection -->
+<div id="reflectionScreen" class="container hidden">
+  <h2>🎉 The Story is Complete!</h2>
+  <div id="finalStory" style="text-align: left; max-height: 400px; overflow-y: auto; margin: 20px 0;"></div>
+  <h3>💭 Reflection Questions</h3>
+  <ul id="reflectionPrompts" style="text-align: left; max-width: 600px; margin: 20px auto;"></ul>
+  <button class="btn-primary" onclick="restartGame()">🔄 Play Again</button>
+</div>
+
+<script>
+// Firebase config - REPLACE WITH YOUR OWN
+const firebaseConfig = {
+  apiKey: "AIzaSyC5bGE89TfGgYM3T9wGkQLNT6ASc2Um6oQ",
+  authDomain: "teamprov-game-5d835.firebaseapp.com",
+  databaseURL: "https://teamprov-game-5d835-default-rtdb.firebaseio.com",
+  projectId: "teamprov-game-5d835",
+  storageBucket: "teamprov-game-5d835.firebasestorage.app",
+  messagingSenderId: "334061342477",
+  appId: "1:334061342477:web:21ae9762a0aa51f388ea44"
+};
+
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+
+// Game variables
+let roomCode = '';
+let playerName = '';
+let playerId = '';
+let playerAvatar = '';
+let playerCharacter = '';
+let playerWord = '';
+let currentRound = 1;
+let currentTurnIndex = 0;
+let isHost = false;
+let maxPlayers = 8;
+let minPlayers = 5;
+
+const avatars = ['🦄','🐱','🐙','🦖','👽','🐸','🤖','🦊'];
+const characters = [
+  'Grandma on a motorcycle','Pirate dentist','Alien barista','Nervous superhero',
+  'Talking cat','Zookeeper','Chef that makes everything out of cheese','Toddler CEO'
+];
+const words = ['Sandwich','Volcano','Glitter','Lost sock','Pickle','Umbrella','Secret potion','Pogo stick','Karaoke','Disco ball'];
+const scenarios = ['Haunted office','Elementary school science fair','Lost at the zoo','New York at Christmas','Renaissance fair','Airport during a snowstorm'];
+const twists = ['Someone turns into a chicken','Time portal opens up','Two characters switch bodies','A celebrity suddenly arrives'];
+const constraints = ['Speak only in questions','Speak only in one-syllable words','Repeat last word of every sentence','Sing your lines'];
+const reflections = [
+  'What part of the story surprised you the most?',
+  'How did it feel to build on someone else\'s idea?',
+  'What made it easier or harder to keep the story coherent?',
+  'How does this relate to teamwork and adaptability?'
+];
+
+// Utility functions
+function showError(elementId, message) {
+  const el = document.getElementById(elementId);
+  if (el) {
+    el.innerHTML = `<div class="error">${message}</div>`;
+    setTimeout(() => el.innerHTML = '', 5000);
+  }
+}
+
+function showSuccess(elementId, message) {
+  const el = document.getElementById(elementId);
+  if (el) {
+    el.innerHTML = `<div class="success">${message}</div>`;
+  }
+}
+
+function generateRoomCode() {
+  return Math.floor(10000 + Math.random() * 90000).toString().substring(0, 4).toUpperCase();
+}
+
+function generatePlayerId() {
+  return 'player_' + Math.random().toString(36).substring(2, 15);
+}
+
+// Landing screen actions
+function createRoom() {
+  playerName = document.getElementById('playerName').value.trim();
+  if (!playerName) {
+    showError('landingError', 'Please enter your name');
+    return;
+  }
+  
+  roomCode = generateRoomCode();
+  playerId = generatePlayerId();
+  playerAvatar = avatars[0];
+  isHost = true;
+  
+  const roomRef = db.ref('rooms/' + roomCode);
+  roomRef.set({
+    host: playerId,
+    state: 'lobby',
+    round: 1,
+    currentTurnIndex: 0,
+    scenario: '',
+    story: {},
+    players: {
+      [playerId]: {
+        name: playerName,
+        avatar: playerAvatar,
+        ready: false,
+        character: null,
+        word: null,
+        joinedAt: Date.now()
+      }
+    }
+  }).then(() => {
+    showLobby();
+  }).catch(err => {
+    showError('landingError', 'Error creating room: ' + err.message);
+  });
+}
+
+function showJoinPrompt() {
+  const code = prompt('Enter room code:');
+  if (code) {
+    joinRoom(code.toUpperCase());
+  }
+}
+
+function joinRoom(code) {
+  playerName = document.getElementById('playerName').value.trim();
+  if (!playerName) {
+    showError('landingError', 'Please enter your name');
+    return;
+  }
+  
+  if (!code) {
+    showError('landingError', 'Please enter a room code');
+    return;
+  }
+  
+  const roomRef = db.ref('rooms/' + code);
+  roomRef.get().then(snapshot => {
+    if (snapshot.exists()) {
+      const roomData = snapshot.val();
+      const players = roomData.players || {};
+      const playerCount = Object.keys(players).length;
+      
+      if (playerCount >= maxPlayers) {
+        showError('landingError', 'Room is full (8 players maximum)');
+        return;
+      }
+      
+      roomCode = code;
+      playerId = generatePlayerId();
+      playerAvatar = avatars[playerCount];
+      
+      roomRef.child('players/' + playerId).set({
+        name: playerName,
+        avatar: playerAvatar,
+        ready: false,
+        character: null,
+        word: null,
+        joinedAt: Date.now()
+      }).then(() => {
+        showLobby();
+      });
+    } else {
+      showError('landingError', 'Room not found');
+    }
+  }).catch(err => {
+    showError('landingError', 'Error joining room: ' + err.message);
+  });
+}
+
+// Lobby screen
+function showLobby() {
+  document.getElementById('landing').classList.add('hidden');
+  document.getElementById('lobby').classList.remove('hidden');
+  document.getElementById('roomCodeDisplay').innerText = roomCode;
+  
+  const joinLink = window.location.origin + window.location.pathname + '?room=' + roomCode;
+  document.getElementById('joinLink').value = joinLink;
+  
+  // Generate QR Code
+  const qrcodeDiv = document.getElementById('qrcode');
+  qrcodeDiv.innerHTML = '';
+  new QRCode(qrcodeDiv, {
+    text: joinLink,
+    width: 200,
+    height: 200
+  });
+  
+  // Listen to players
+  const playersRef = db.ref('rooms/' + roomCode + '/players');
+  playersRef.on('value', snapshot => {
+    const container = document.getElementById('playersContainer');
+    container.innerHTML = '';
+    let count = 0;
+    const players = [];
+    
+    snapshot.forEach(child => {
+      count++;
+      const p = child.val();
+      players.push({id: child.key, ...p});
+      const readyBadge = p.ready ? '✓' : '⏳';
+      container.innerHTML += `
+        <div class="player-card">
+          <div class="avatar">${p.avatar}</div>
+          <div style="font-weight: 600;">${p.name}</div>
+          <div style="font-size: 12px; color: ${p.ready ? 'green' : '#999'};">${readyBadge} ${p.ready ? 'Ready' : 'Waiting'}</div>
+        </div>
+      `;
+    });
+    
+    document.getElementById('playerCount').innerText = count;
+    document.getElementById('startGameBtn').disabled = count < minPlayers || !isHost;
+  });
+  
+  // Listen to game state changes
+  db.ref('rooms/' + roomCode + '/state').on('value', snapshot => {
+    const state = snapshot.val();
+    if (state === 'rules') {
+      showRules();
+    } else if (state === 'playing') {
+      showStoryRound();
+    }
+  });
+}
+
+function copyLink() {
+  const linkInput = document.getElementById('joinLink');
+  linkInput.select();
+  document.execCommand('copy');
+  showSuccess('lobbyError', 'Link copied to clipboard!');
+}
+
+function startGame() {
+  if (!isHost) return;
+  
+  db.ref('rooms/' + roomCode + '/players').get().then(snapshot => {
+    const count = snapshot.numChildren();
+    if (count < minPlayers) {
+      showError('lobbyError', `Need at least ${minPlayers} players to start`);
+      return;
+    }
+    
+    db.ref('rooms/' + roomCode).update({ state: 'rules' });
+  });
+}
+
+// Rules Screen
+function showRules() {
+  document.getElementById('lobby').classList.add('hidden');
+  document.getElementById('rulesScreen').classList.remove('hidden');
+  
+  // Populate character and word dropdowns
+  const charSelect = document.getElementById('characterSelect');
+  charSelect.innerHTML = '<option value="">-- Select Character --</option>' +
+    characters.map(c => `<option value="${c}">${c}</option>`).join('');
+  
+  const wordSelect = document.getElementById('wordSelect');
+  wordSelect.innerHTML = '<option value="">-- Select Word --</option>' +
+    words.map(w => `<option value="${w}">${w}</option>`).join('');
+  
+  // Listen for used characters/words
+  db.ref('rooms/' + roomCode + '/players').on('value', snapshot => {
+    const usedChars = [];
+    const usedWords = [];
+    let readyCount = 0;
+    let totalCount = 0;
+    
+    snapshot.forEach(child => {
+      totalCount++;
+      const p = child.val();
+      if (p.character) usedChars.push(p.character);
+      if (p.word) usedWords.push(p.word);
+      if (p.ready) readyCount++;
+    });
+    
+    // Disable used options
+    Array.from(charSelect.options).forEach(opt => {
+      if (opt.value && usedChars.includes(opt.value)) {
+        opt.disabled = true;
+        opt.text = opt.value + ' (taken)';
+      }
+    });
+    
+    Array.from(wordSelect.options).forEach(opt => {
+      if (opt.value && usedWords.includes(opt.value)) {
+        opt.disabled = true;
+        opt.text = opt.value + ' (taken)';
+      }
+    });
+    
+    document.getElementById('readyStatus').innerHTML = 
+      `<div class="success">${readyCount}/${totalCount} players ready</div>`;
+    
+    // Auto-start when all ready
+    if (readyCount >= minPlayers && readyCount === totalCount) {
+      setTimeout(() => {
+        if (isHost) {
+          const scenario = scenarios[Math.floor(Math.random() * scenarios.length)];
+          db.ref('rooms/' + roomCode).update({
+            state: 'playing',
+            scenario: scenario,
+            round: 1,
+            currentTurnIndex: 0
+          });
+        }
+      }, 2000);
+    }
+  });
+}
+
+function readyPlayer() {
+  playerCharacter = document.getElementById('characterSelect').value;
+  playerWord = document.getElementById('wordSelect').value;
+  
+  if (!playerCharacter || !playerWord) {
+    showError('rulesError', 'Please select both a character and a word');
+    return;
+  }
+  
+  db.ref(`rooms/${roomCode}/players/${playerId}`).update({
+    ready: true,
+    character: playerCharacter,
+    word: playerWord
+  });
+  
+  showSuccess('rulesError', 'You are ready! Waiting for others...');
+  document.getElementById('characterSelect').disabled = true;
+  document.getElementById('wordSelect').disabled = true;
+}
+
+// Story Screen
+function showStoryRound() {
+  document.getElementById('rulesScreen').classList.add('hidden');
+  document.getElementById('storyScreen').classList.remove('hidden');
+  
+  // Listen to game state
+  db.ref('rooms/' + roomCode).on('value', snapshot => {
+    const data = snapshot.val();
+    if (!data) return;
+    
+    currentRound = data.round || 1;
+    currentTurnIndex = data.currentTurnIndex || 0;
+    
+    document.getElementById('roundNumber').innerText = currentRound;
+    
+    let scenarioText = data.scenario || '';
+    if (currentRound === 2 && data.twist) {
+      scenarioText += ' 🌀 TWIST: ' + data.twist;
+    } else if (currentRound === 3 && data.constraint) {
+      scenarioText += ' ⚡ CONSTRAINT: ' + data.constraint;
+    }
+    document.getElementById('scenarioDisplay').innerText = scenarioText;
+    
+    // Display story
+    const storyContainer = document.getElementById('storyContainer');
+    storyContainer.innerHTML = '<h3>Story So Far:</h3>';
+    const story = data.story || {};
+    Object.values(story).sort((a, b) => a.timestamp - b.timestamp).forEach(s => {
+      storyContainer.innerHTML += `
+        <div class="story-entry">
+          <span class="avatar" style="width: 30px; height: 30px; line-height: 30px; font-size: 20px; margin-right: 10px;">${s.avatar}</span>
+          <span class="player-name">${s.playerName}:</span> ${s.text}
+        </div>
+      `;
+    });
+    
+    // Get players list
+    const players = data.players || {};
+    const playersList = Object.keys(players).map(id => ({id, ...players[id]}))
+      .sort((a, b) => a.joinedAt - b.joinedAt);
+    
+    const currentPlayer = playersList[currentTurnIndex];
+    
+    // Turn indicator
+    const isMyTurn = currentPlayer && currentPlayer.id === playerId;
+    const turnIndicator = document.getElementById('turnIndicator');
+    if (isMyTurn) {
+      turnIndicator.innerHTML = `<strong>🎤 YOUR TURN!</strong><br>Playing as: ${playerCharacter}<br>Try to use: "${playerWord}"`;
+      turnIndicator.style.background = '#c8e6c9';
+      document.getElementById('inputArea').classList.remove('hidden');
+    } else if (currentPlayer) {
+      turnIndicator.innerHTML = `Waiting for <strong>${currentPlayer.name}</strong> ${currentPlayer.avatar}`;
+      turnIndicator.style.background = '#e3f2fd';
+      document.getElementById('inputArea').classList.add('hidden');
+    }
+    
+    // Check if round is complete
+    const storyCount = Object.values(story).filter(s => s.round === currentRound).length;
+    if (storyCount >= playersList.length && isHost) {
+      setTimeout(() => {
+        if (currentRound < 3) {
+          const nextRound = currentRound + 1;
+          const updates = { round: nextRound, currentTurnIndex: 0 };
+          
+          if (nextRound === 2) {
+            updates.twist = twists[Math.floor(Math.random() * twists.length)];
+          } else if (nextRound === 3) {
+            updates.constraint = constraints[Math.floor(Math.random() * constraints.length)];
+          }
+          
+          db.ref('rooms/' + roomCode).update(updates);
+        } else {
+          // Game complete
+          db.ref('rooms/' + roomCode).update({ state: 'reflection' });
+          showReflection();
+        }
+      }, 2000);
+    }
+    
+    // Check for reflection state
+    if (data.state === 'reflection') {
+      showReflection();
+    }
+  });
+}
+
+function submitSentence() {
+  const text = document.getElementById('playerSentence').value.trim();
+  if (!text) {
+    showError('storyError', 'Please write something before submitting');
+    return;
+  }
+  
+  const storyRef = db.ref(`rooms/${roomCode}/story`).push();
+  storyRef.set({
+    playerId: playerId,
+    playerName: playerName,
+    avatar: playerAvatar,
+    character: playerCharacter,
+    word: playerWord,
+    text: text,
+    round: currentRound,
+    timestamp: Date.now()
+  }).then(() => {
+    document.getElementById('playerSentence').value = '';
+    
+    // Update turn index
+    db.ref(`rooms/${roomCode}/players`).get().then(snapshot => {
+      const totalPlayers = snapshot.numChildren();
+      const nextTurn = (currentTurnIndex + 1) % totalPlayers;
+      db.ref(`rooms/${roomCode}`).update({ currentTurnIndex: nextTurn });
+    });
+  }).catch(err => {
+    showError('storyError', 'Error submitting: ' + err.message);
+  });
+}
+
+// Reflection Screen
+function showReflection() {
+  document.getElementById('storyScreen').classList.add('hidden');
+  document.getElementById('reflectionScreen').classList.remove('hidden');
+  
+  db.ref(`rooms/${roomCode}/story`).get().then(snapshot => {
+    const finalStoryDiv = document.getElementById('finalStory');
+    finalStoryDiv.innerHTML = '<h3>📖 Complete Story:</h3>';
+    
+    snapshot.forEach(child => {
+      const s = child.val();
+      finalStoryDiv.innerHTML += `
+        <div class="story-entry">
+          <span class="avatar" style="width: 30px; height: 30px; line-height: 30px; font-size: 20px; margin-right: 10px;">${s.avatar}</span>
+          <span class="player-name">${s.playerName}:</span> ${s.text}
+        </div>
+      `;
+    });
+    
+    const promptsList = document.getElementById('reflectionPrompts');
+    promptsList.innerHTML = reflections.map(r => `<li style="margin: 15px 0;">${r}</li>`).join('');
+  });
+}
+
+function restartGame() {
+  if (confirm('Start a new game in this room?')) {
+    location.reload();
+  }
+}
+
+// Auto-join via URL
+window.onload = () => {
+  const params = new URLSearchParams(window.location.search);
+  const room = params.get('room');
+  if (room) {
+    document.getElementById('playerName').focus();
+    setTimeout(() => {
+      if (confirm(`Join room ${room}?`)) {
+        joinRoom(room);
+      }
+    }, 500);
+  }
+};
+</script>
+</body>
+</html>
+
